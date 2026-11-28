@@ -1,0 +1,304 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { AppLayout, Card, StatusBadge, RoleGate } from "@/components/AppLayout";
+import {
+  CloudUpload,
+  FileText,
+  Image as ImageIcon,
+  ShieldCheck,
+  XCircle,
+  Loader2,
+  RefreshCw,
+  Bookmark,
+  Play,
+} from "lucide-react";
+import { useArchive } from "@/hooks/use-archive";
+import { useRole } from "@/hooks/use-role";
+import { toast } from "sonner";
+import type { UploadQueueItem } from "@/lib/mock-data";
+
+export const Route = createFileRoute("/upload")({
+  head: () => ({
+    meta: [
+      { title: "Document Upload & Ingestion | ATOMA" },
+      {
+        name: "description",
+        content:
+          "Drag and drop PDF, JPG and PNG customer documents into the ATOMA ingestion queue with malware and quality checks.",
+      },
+      { property: "og:title", content: "Document Upload & Ingestion | ATOMA" },
+      {
+        property: "og:description",
+        content:
+          "Ingest customer documents with automated malware scanning and image quality validation.",
+      },
+    ],
+  }),
+  component: () => (
+    <RoleGate>
+      <UploadPage />
+    </RoleGate>
+  ),
+});
+
+function UploadPage() {
+  const {
+    uploadQueue,
+    rescanUploadItem,
+    saveUploadDraft,
+    resumeUploadDraft,
+    submitUploadQueueToMaker,
+  } = useArchive();
+  const { persona } = useRole();
+
+  const passedCount = uploadQueue.filter((q) => q.status === "passed").length;
+  const rejectedCount = uploadQueue.filter((q) => q.status === "rejected").length;
+  const draftCount = uploadQueue.filter((q) => q.status === "draft").length;
+  const uploadingCount = uploadQueue.filter((q) => q.status === "uploading").length;
+
+  function attentionMessage(): string | null {
+    const parts: string[] = [];
+    if (rejectedCount > 0) parts.push(`${rejectedCount} rejected`);
+    if (draftCount > 0) parts.push(`${draftCount} saved as draft`);
+    if (uploadingCount > 0) parts.push(`${uploadingCount} still uploading`);
+    if (parts.length === 0) return null;
+    const total = rejectedCount + draftCount + uploadingCount;
+    return `${total} file${total === 1 ? "" : "s"} need attention: ${parts.join(", ")}`;
+  }
+
+  function handleSubmit() {
+    const attention = attentionMessage();
+    if (rejectedCount > 0 || draftCount > 0 || uploadingCount > 0) {
+      toast.error(attention ?? "Resolve incomplete files before submitting");
+      return;
+    }
+    if (passedCount === 0) {
+      toast.error("No documents ready to submit");
+      return;
+    }
+    const n = submitUploadQueueToMaker({
+      userId: persona.userId,
+      roleLabel: "Operator",
+    });
+    toast.success(`Submitted ${n} document(s) to Maker`);
+  }
+
+  function handleSaveDraft(item: UploadQueueItem) {
+    const ok = saveUploadDraft(item.id, {
+      userId: persona.userId,
+      roleLabel: "Operator",
+    });
+    if (ok) toast.success(`Draft saved: ${item.fileName}`);
+    else toast.error("Only in-progress uploads can be saved as draft");
+  }
+
+  function handleResume(item: UploadQueueItem) {
+    const ok = resumeUploadDraft(item.id, {
+      userId: persona.userId,
+      roleLabel: "Operator",
+    });
+    if (ok) toast.success(`Resumed ${item.fileName} — malware & quality OK`);
+    else toast.error("Could not resume this draft");
+  }
+
+  const attention = attentionMessage();
+
+  return (
+    <AppLayout
+      title="Document Upload & Ingestion"
+      subtitle="Batch ingest scanned KYC documentation"
+    >
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.9fr)]">
+        <Card className="p-5 sm:p-6">
+          <div className="flex min-h-[520px] flex-col rounded-lg border-2 border-dashed border-border bg-subtle/50 px-6 py-10 text-center transition-colors hover:border-cyan-accent hover:bg-cyan-accent/5">
+            <div className="m-auto max-w-sm">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand/8 text-brand dark:bg-cyan-accent/15 dark:text-cyan-accent">
+                <CloudUpload className="h-7 w-7" />
+              </div>
+              <h2 className="mt-4 text-lg font-semibold">Drag & drop documents here</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Add scanned KYC files to the batch queue. Each file is checked for malware and image
+                quality before processing. Incomplete uploads can be saved as draft and resumed later.
+              </p>
+              <button
+                onClick={() => toast.message("Demo: file picker is simulated")}
+                className="mt-5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-cyan-accent hover:text-foreground"
+              >
+                Browse files
+              </button>
+            </div>
+            <p className="mt-8 text-xs text-muted-foreground">
+              Supported formats: PDF, JPG, PNG. Max 25 MB per file. Drafts persist across refresh.
+            </p>
+          </div>
+        </Card>
+
+        <Card className="flex min-h-[520px] flex-col overflow-hidden">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border px-5 py-4">
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold">Upload Queue</h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {passedCount} ready · {draftCount} draft · {rejectedCount} rejected
+              </p>
+            </div>
+            <StatusBadge tone="info">{uploadQueue.length} Files</StatusBadge>
+          </div>
+
+          <ul className="flex-1 divide-y divide-border">
+            {uploadQueue.length === 0 && (
+              <li className="px-5 py-10 text-center text-sm text-muted-foreground">
+                <p className="font-medium text-foreground">No files in queue</p>
+                <p className="mt-1">Browse files to start a batch, or resume a saved draft after upload.</p>
+              </li>
+            )}
+            {uploadQueue.map((item) => (
+              <li
+                key={item.id}
+                className={`space-y-3 px-5 py-4 ${
+                  item.status === "rejected"
+                    ? "bg-danger/4"
+                    : item.status === "draft"
+                      ? "bg-cyan-accent/5"
+                      : ""
+                }`}
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <div
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-md ${
+                      item.status === "rejected"
+                        ? "bg-danger/10 text-danger"
+                        : item.status === "uploading"
+                          ? "bg-warning/12 text-warning"
+                          : item.status === "draft"
+                            ? "bg-cyan-accent/15 text-cyan-accent"
+                            : "bg-brand/8 text-brand dark:bg-cyan-accent/15 dark:text-cyan-accent"
+                    }`}
+                    aria-hidden
+                  >
+                    {item.status === "uploading" ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : item.status === "draft" ? (
+                      <Bookmark className="h-5 w-5" />
+                    ) : item.kind === "pdf" ? (
+                      <FileText className="h-5 w-5" />
+                    ) : (
+                      <ImageIcon className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{item.fileName}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {item.kind === "pdf" ? "PDF" : item.kind === "image" ? "Image" : "Pending type"}
+                      {item.pages ? ` · ${item.pages} pages` : ""}
+                      {` · ${item.sizeLabel}`}
+                      {item.qualityScore != null ? ` · Quality ${item.qualityScore}/100` : ""}
+                      {item.malwarePassed === true
+                        ? " · Malware clear"
+                        : item.malwarePassed === false
+                          ? " · Malware failed"
+                          : item.status === "uploading" || item.status === "draft"
+                            ? " · Checks pending"
+                            : ""}
+                      {item.status === "uploading" && item.progress != null
+                        ? ` · ${item.progress}% uploaded`
+                        : ""}
+                    </p>
+                    {item.status === "draft" && item.draftSavedAt && (
+                      <p className="mt-1 truncate text-xs text-muted-foreground">
+                        Saved {item.draftSavedAt}
+                      </p>
+                    )}
+                    {item.status === "uploading" && item.progress != null && (
+                      <div className="mt-2 h-1.5 w-40 max-w-full overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full rounded-full bg-cyan-accent"
+                          style={{ width: `${item.progress}%` }}
+                        />
+                      </div>
+                    )}
+                    {item.status === "draft" && item.progress != null && (
+                      <div className="mt-2 h-1.5 w-40 max-w-full overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full rounded-full bg-muted-foreground/40"
+                          style={{ width: `${item.progress}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {item.status === "passed" && (
+                  <StatusBadge tone="success">
+                    <ShieldCheck className="h-3.5 w-3.5" /> Malware &amp; quality OK
+                  </StatusBadge>
+                )}
+                {item.status === "rejected" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="danger">
+                      <XCircle className="h-3.5 w-3.5" /> High glare &amp; blur — rescan required
+                    </StatusBadge>
+                    <button
+                      onClick={() => {
+                        rescanUploadItem(item.id);
+                        toast.success("Rescan complete — quality now 91/100");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Rescan
+                    </button>
+                  </div>
+                )}
+                {item.status === "uploading" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="warning">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Upload in progress
+                    </StatusBadge>
+                    <button
+                      onClick={() => handleSaveDraft(item)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
+                    >
+                      <Bookmark className="h-3.5 w-3.5" /> Save as Draft
+                    </button>
+                  </div>
+                )}
+                {item.status === "draft" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone="info">
+                      <Bookmark className="h-3.5 w-3.5" /> Draft saved
+                    </StatusBadge>
+                    <button
+                      onClick={() => handleResume(item)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Resume
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {attention && (
+            <div className="border-t border-border bg-warning/8 px-5 py-2.5 text-xs text-warning">
+              {attention}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 border-t border-border bg-subtle/35 px-5 py-4">
+            <button
+              onClick={() => toast.message("Demo: queue clear is simulated")}
+              className="rounded-md border border-border px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
+            >
+              Clear Queue
+            </button>
+            <button
+              onClick={handleSubmit}
+              className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-cyan-accent hover:text-foreground"
+            >
+              Submit to Maker
+            </button>
+          </div>
+        </Card>
+      </div>
+    </AppLayout>
+  );
+}
