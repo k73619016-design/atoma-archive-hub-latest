@@ -3,7 +3,13 @@ import { useState } from "react";
 import { AppLayout, Card, StatusBadge, RoleGate } from "@/components/AppLayout";
 import { useArchive } from "@/hooks/use-archive";
 import { useRole } from "@/hooks/use-role";
-import { PERSONAS, ROLE_IDS, defaultPermissionsForRole, type Permission, type RoleId } from "@/lib/roles";
+import {
+  PERSONAS,
+  ROLE_IDS,
+  defaultPermissionsForRole,
+  type Permission,
+  type RoleId,
+} from "@/lib/roles";
 import { Plus, Shield } from "lucide-react";
 import { toast } from "sonner";
 
@@ -13,7 +19,8 @@ export const Route = createFileRoute("/users")({
       { title: "Users & Access | ATOMA" },
       {
         name: "description",
-        content: "Create users, assign roles, and set view, edit, print, export, and email permissions.",
+        content:
+          "Create users, assign roles, and set view, edit, print, export, and email permissions.",
       },
     ],
   }),
@@ -117,7 +124,10 @@ function UsersPage() {
           <h2 className="text-sm font-semibold">New user</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="nu-name">
+              <label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="nu-name"
+              >
                 Full name
               </label>
               <input
@@ -128,7 +138,10 @@ function UsersPage() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="nu-email">
+              <label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="nu-email"
+              >
                 Email
               </label>
               <input
@@ -140,7 +153,10 @@ function UsersPage() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="nu-role">
+              <label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="nu-role"
+              >
                 Role
               </label>
               <select
@@ -185,9 +201,7 @@ function UsersPage() {
                 <button
                   onClick={() => setSelectedId(u.id)}
                   className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 py-3 text-left transition-colors ${
-                    selected?.id === u.id
-                      ? "bg-brand/8 dark:bg-cyan-accent/15"
-                      : "hover:bg-subtle"
+                    selected?.id === u.id ? "bg-brand/8 dark:bg-cyan-accent/15" : "hover:bg-subtle"
                   }`}
                 >
                   <div className="grid h-9 w-9 place-items-center rounded-full bg-brand text-[11px] font-semibold text-brand-foreground">
@@ -224,7 +238,10 @@ function UsersPage() {
             </div>
 
             <div className="mt-6">
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="role">
+              <label
+                className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                htmlFor="role"
+              >
                 Assigned role
               </label>
               <select

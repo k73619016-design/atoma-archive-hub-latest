@@ -11,13 +11,25 @@ import {
   Download,
   Mail,
   EyeOff,
-  CheckSquare,
+  ZoomOut,
+  Maximize2,
+  Save,
 } from "lucide-react";
 import { useArchive } from "@/hooks/use-archive";
 import { useRole } from "@/hooks/use-role";
-import { hasPermission } from "@/lib/roles";
+import { hasActivePermission } from "@/lib/roles";
 import { toast } from "sonner";
 import type { ArchiveDocument } from "@/lib/mock-data";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type ViewerSearch = { id?: string };
 
@@ -48,6 +60,8 @@ function Viewer() {
   const { role, persona } = useRole();
   const {
     documents,
+    users,
+    policies,
     makerQueue,
     checkerQueue,
     archivedDocs,
@@ -56,6 +70,8 @@ function Viewer() {
     approveDocument,
     rejectDocument,
     logAccess,
+    updateDocument,
+    addAudit,
   } = useArchive();
   const navigate = useNavigate();
 
@@ -63,11 +79,12 @@ function Viewer() {
     if (id) return getDocument(id);
     if (role === "maker") return makerQueue[0] ?? documents[0];
     if (role === "checker") return checkerQueue[0] ?? documents[0];
-    if (role === "retrieval") return archivedDocs[0] ?? documents.find((d) => d.status === "archived");
+    if (role === "retrieval")
+      return archivedDocs[0] ?? documents.find((d) => d.status === "archived");
     return documents[0];
   }, [id, role, makerQueue, checkerQueue, archivedDocs, documents, getDocument]);
 
-  const doc = id ? getDocument(id) ?? defaultDoc : defaultDoc;
+  const doc = id ? (getDocument(id) ?? defaultDoc) : defaultDoc;
 
   const [form, setForm] = useState({
     firstName: "",
@@ -81,6 +98,16 @@ function Viewer() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectComments, setRejectComments] = useState("");
   const [hideWatermark, setHideWatermark] = useState(false);
+  const [scale, setScale] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [brightness, setBrightness] = useState(1);
+  const [contrast, setContrast] = useState(1);
+  const [cropEnabled, setCropEnabled] = useState(false);
+  const [page, setPage] = useState(1);
+  const [checkerChecks, setCheckerChecks] = useState([false, false, false]);
+  const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     if (!doc) return;
@@ -94,7 +121,7 @@ function Viewer() {
       makerNotes: doc.makerNotes,
     });
     setHideWatermark(false);
-  }, [doc?.id]);
+  }, [doc]);
 
   useEffect(() => {
     if (role === "retrieval" && doc) {
@@ -103,8 +130,7 @@ function Viewer() {
         roleLabel: "Retrieval",
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- log once per doc open for retrieval
-  }, [role, doc?.id]);
+  }, [role, doc, logAccess, persona.userId, persona.roleLabel]);
 
   if (!doc) {
     return (
@@ -125,7 +151,12 @@ function Viewer() {
     form.kycCode.trim() &&
     nidValid;
 
-  const watermarkLine = `${persona.name.toUpperCase()} · ${role.toUpperCase()}`;
+  const watermarkParts = [
+    policies.showUser ? persona.name.toUpperCase() : "",
+    policies.showRole ? role.toUpperCase() : "",
+    policies.showIp ? "10.44.12.87" : "",
+  ].filter(Boolean);
+  const watermarkLine = watermarkParts.join(" · ");
   const showWm = role === "retrieval" ? !hideWatermark : true;
 
   function attemptRestricted(action: "print" | "export" | "email" | "unwatermarked") {
@@ -135,19 +166,31 @@ function Viewer() {
       email: "Email",
       unwatermarked: "View without watermark",
     };
-    if (!hasPermission(role, action === "unwatermarked" ? "unwatermarked" : action)) {
+    if (
+      !hasActivePermission(
+        users,
+        persona.userId,
+        role,
+        action === "unwatermarked" ? "unwatermarked" : action,
+      )
+    ) {
       toast.error(`Restricted action blocked: ${labels[action]}`);
       logAccess(
         `${labels[action]} attempt blocked — insufficient permission (${doc!.id})`,
         doc!.msisdn,
-        { userId: persona.userId, roleLabel: persona.roleLabel.split(" / ")[0] ?? persona.roleLabel },
+        {
+          userId: persona.userId,
+          roleLabel: persona.roleLabel.split(" / ")[0] ?? persona.roleLabel,
+        },
         action === "print" || action === "export" || action === "email" ? "Export" : "Access",
       );
       return;
     }
     if (action === "unwatermarked") {
-      setHideWatermark(true);
-      toast.success("Watermark hidden (audited)");
+      setHideWatermark((current) => !current);
+      toast.success(hideWatermark ? "Watermark shown (audited)" : "Watermark hidden (audited)");
+    } else if (action === "email") {
+      setEmailOpen(true);
     } else {
       toast.success(`${labels[action]} started (demo)`);
     }
@@ -174,6 +217,33 @@ function Viewer() {
     );
     toast.success("Submitted to Checker");
     void navigate({ to: "/maker" });
+  }
+
+  function handleSaveEditedVersion() {
+    if (!hasActivePermission(users, persona.userId, role, "edit")) {
+      toast.error("Restricted action blocked: Edit");
+      logAccess(
+        `Document Edit attempt blocked (${doc!.id})`,
+        doc!.msisdn,
+        {
+          userId: persona.userId,
+          roleLabel: persona.roleLabel,
+        },
+        "Document Edit",
+      );
+      return;
+    }
+    const match = /^v(\d+)\.(\d+)$/.exec(doc!.version);
+    const nextVersion = match ? `v${match[1]}.${Number(match[2]) + 1}` : "v1.1";
+    updateDocument(doc!.id, { version: nextVersion });
+    addAudit({
+      userLabel: `${persona.userId} / ${persona.roleLabel}`,
+      category: "Document Edit",
+      targetMsisdn: doc!.msisdn,
+      details: `Document Edit saved as ${nextVersion} (${doc!.id})`,
+      ip: "10.44.12.87",
+    });
+    toast.success(`Saved edited version ${nextVersion}`);
   }
 
   function handleApprove() {
@@ -205,6 +275,14 @@ function Viewer() {
 
   return (
     <AppLayout title="Document Viewer" subtitle={subtitle}>
+      <div className="mb-4 flex justify-end">
+        <button
+          onClick={() => setHistoryOpen(true)}
+          className="rounded-md border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:border-brand hover:text-brand"
+        >
+          Version history
+        </button>
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="relative overflow-hidden rounded-lg border border-border bg-canvas shadow-card">
           <div className="relative flex min-h-[460px] items-center justify-center p-6 sm:p-8">
@@ -212,7 +290,13 @@ function Viewer() {
               <img
                 src="/tazkira-sample.png"
                 alt="Scanned Afghan National ID (Tazkira) for review"
-                className="max-h-[520px] w-full object-contain"
+                className="max-h-[520px] w-full select-none object-contain"
+                style={{
+                  transform: `scale(${scale}) rotate(${rotation}deg)`,
+                  filter: `brightness(${brightness}) contrast(${contrast})`,
+                }}
+                onContextMenu={(event) => event.preventDefault()}
+                draggable={false}
               />
 
               {showWm && (
@@ -252,27 +336,87 @@ function Viewer() {
               )}
             </div>
 
-            <div className="absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-white/10 bg-black/55 p-1.5 backdrop-blur">
-              {[ZoomIn, RotateCw, Crop, Sun].map((Icon, i) => (
+            {cropEnabled && (
+              <div className="pointer-events-none absolute left-[12%] top-[12%] z-10 h-[76%] w-[76%] border-2 border-dashed border-cyan-accent" />
+            )}
+            <div className="absolute bottom-5 left-1/2 z-20 flex max-w-[95%] -translate-x-1/2 items-center gap-1 rounded-lg border border-white/10 bg-black/55 p-1.5 backdrop-blur">
+              <button
+                onClick={() => setScale((v) => Math.min(2, v + 0.1))}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Zoom in"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setScale((v) => Math.max(0.5, v - 0.1))}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Zoom out"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setRotation((v) => v + 90)}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Rotate"
+              >
+                <RotateCw className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setCropEnabled((v) => !v)}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Toggle crop box"
+              >
+                <Crop className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setBrightness((v) => (v === 1 ? 1.2 : 1))}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Brightness"
+              >
+                <Sun className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setContrast((v) => (v === 1 ? 1.35 : 1))}
+                className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                aria-label="Auto-enhance"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+              {hasActivePermission(users, persona.userId, role, "edit") && (
                 <button
-                  key={i}
-                  className="rounded-md p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-cyan-accent"
-                  aria-label="Canvas tool"
+                  onClick={handleSaveEditedVersion}
+                  className="rounded-md p-2 text-white/70 hover:bg-white/10 hover:text-cyan-accent"
+                  aria-label="Save edited version"
                 >
-                  <Icon className="h-4 w-4" />
+                  <Save className="h-4 w-4" />
                 </button>
-              ))}
+              )}
+            </div>
+            {doc.pages > 1 && (
+              <div className="absolute right-3 top-3 z-20 flex items-center gap-2 rounded-md bg-black/55 px-2 py-1 text-[11px] text-white backdrop-blur">
+                <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
+                  ←
+                </button>
+                <span>
+                  Page {page} of {doc.pages}
+                </span>
+                <button
+                  onClick={() => setPage((p) => Math.min(doc.pages, p + 1))}
+                  disabled={page === doc.pages}
+                >
+                  →
+                </button>
+              </div>
+            )}
+            <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-black/70 px-3 py-1 text-center text-[10px] text-white/70">
+              Protected View · Right-click &amp; download restricted
             </div>
           </div>
         </div>
 
         <Card className="flex flex-col p-5 sm:p-6">
           {role === "retrieval" ? (
-            <RetrievalPanel
-              doc={doc}
-              onAction={attemptRestricted}
-              hideWatermark={hideWatermark}
-            />
+            <RetrievalPanel doc={doc} onAction={attemptRestricted} hideWatermark={hideWatermark} />
           ) : role === "checker" ? (
             <CheckerPanel
               doc={doc}
@@ -282,6 +426,8 @@ function Viewer() {
               setRejectComments={setRejectComments}
               onApprove={handleApprove}
               onReject={handleReject}
+              checkerChecks={checkerChecks}
+              setCheckerChecks={setCheckerChecks}
             />
           ) : (
             <MakerPanel
@@ -290,11 +436,94 @@ function Viewer() {
               nidValid={nidValid}
               requiredOk={!!requiredOk}
               ocrConfidence={doc.ocrConfidence}
-              onSubmit={handleSubmitToChecker}
+              onSubmit={() => setSubmitConfirmOpen(true)}
             />
           )}
         </Card>
       </div>
+      <AlertDialog open={submitConfirmOpen} onOpenChange={setSubmitConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit to Checker?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Validate {doc.customerName || `${form.firstName} ${form.lastName}`} · MSISDN{" "}
+              {form.msisdn} · National ID {form.nationalId}. This creates a Checker workflow record.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleSubmitToChecker}>Submit</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {emailOpen && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          <Card className="w-full max-w-md p-5">
+            <h2 className="text-sm font-semibold">Send via Microsoft Outlook</h2>
+            <label className="mt-4 block text-xs text-muted-foreground" htmlFor="email-recipient">
+              Recipient (@atoma.com.af)
+            </label>
+            <input
+              id="email-recipient"
+              defaultValue="recipient@atoma.com.af"
+              className="mt-1.5 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            />
+            <p className="mt-3 text-xs text-muted-foreground">
+              Watermark status: {hideWatermark ? "Unwatermarked (restricted)" : "Watermarked"}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setEmailOpen(false)}
+                className="rounded-md border border-border px-3 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  logAccess(
+                    `Email sent via Microsoft Outlook (${doc.id})`,
+                    doc.msisdn,
+                    { userId: persona.userId, roleLabel: persona.roleLabel },
+                    "Export",
+                  );
+                  setEmailOpen(false);
+                  toast.success("Email queued in Microsoft Outlook");
+                }}
+                className="rounded-md bg-brand px-3 py-2 text-sm text-brand-foreground"
+              >
+                Send
+              </button>
+            </div>
+          </Card>
+        </div>
+      )}
+      {historyOpen && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          <Card className="w-full max-w-md p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Version history</h2>
+              <button onClick={() => setHistoryOpen(false)}>×</button>
+            </div>
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="rounded-md border border-border p-3">
+                <b>v1.0</b> · Immutable Original
+                <br />
+                <span className="text-xs text-muted-foreground">SHA-256: 3f92c…a91b</span>
+                <p className="mt-1 text-xs text-danger">Deletion locked by retention policy</p>
+              </div>
+              {doc.version !== "v1.0" && (
+                <div className="rounded-md border border-border p-3">
+                  <b>{doc.version}</b> · Annotated working version
+                  <br />
+                  <span className="text-xs text-muted-foreground">
+                    Maker/Checker review annotations
+                  </span>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
     </AppLayout>
   );
 }
@@ -364,6 +593,9 @@ function MakerPanel({
         <h2 className="truncate text-sm font-semibold">OCR Data Entry &amp; KYC Link</h2>
         <StatusBadge tone="neutral">Maker</StatusBadge>
       </div>
+      <p className="mt-3 text-[11px] text-muted-foreground">
+        OCR Engine Version: OCR v4.2 · Extraction Timestamp: 2026-08-13 15:24:12 UTC
+      </p>
 
       <div className="mt-6 space-y-4">
         {field("firstName", "First Name")}
@@ -419,6 +651,8 @@ function CheckerPanel({
   setRejectComments,
   onApprove,
   onReject,
+  checkerChecks,
+  setCheckerChecks,
 }: {
   doc: ArchiveDocument;
   rejectOpen: boolean;
@@ -427,6 +661,8 @@ function CheckerPanel({
   setRejectComments: (v: string) => void;
   onApprove: () => void;
   onReject: () => void;
+  checkerChecks: boolean[];
+  setCheckerChecks: (checks: boolean[]) => void;
 }) {
   const rows: [string, string][] = [
     ["Customer name", doc.customerName || `${doc.firstName} ${doc.lastName}`],
@@ -446,19 +682,26 @@ function CheckerPanel({
       </div>
 
       <ul className="mt-5 space-y-2">
-        {[
-          "Document quality acceptable",
-          "Metadata complete",
-          "Maker corrections verified",
-        ].map((item) => (
-          <li
-            key={item}
-            className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
-          >
-            <CheckSquare className="h-4 w-4 text-success" />
-            {item}
-          </li>
-        ))}
+        {["Document quality acceptable", "Metadata complete", "Maker corrections verified"].map(
+          (item, index) => (
+            <li
+              key={item}
+              className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
+            >
+              <input
+                type="checkbox"
+                checked={checkerChecks[index]}
+                onChange={(event) =>
+                  setCheckerChecks(
+                    checkerChecks.map((value, i) => (i === index ? event.target.checked : value)),
+                  )
+                }
+                className="h-4 w-4 accent-[var(--brand)]"
+              />
+              <span className={checkerChecks[index] ? "text-success" : ""}>{item}</span>
+            </li>
+          ),
+        )}
       </ul>
 
       <dl className="mt-6 space-y-3">
@@ -489,7 +732,8 @@ function CheckerPanel({
       <div className="mt-8 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row">
         <button
           onClick={onApprove}
-          className="flex-1 rounded-md bg-brand px-4 py-2.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-cyan-accent hover:text-foreground"
+          disabled={!checkerChecks.every(Boolean)}
+          className="flex-1 rounded-md bg-brand px-4 py-2.5 text-sm font-medium text-brand-foreground transition-colors hover:bg-cyan-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
         >
           Approve for archive
         </button>
@@ -570,7 +814,7 @@ function RetrievalPanel({
           onClick={() => onAction("unwatermarked")}
           className="inline-flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
         >
-          <EyeOff className="h-4 w-4" /> {hideWatermark ? "No watermark" : "No watermark"}
+          <EyeOff className="h-4 w-4" /> {hideWatermark ? "Show watermark" : "Hide watermark"}
         </button>
       </div>
     </>

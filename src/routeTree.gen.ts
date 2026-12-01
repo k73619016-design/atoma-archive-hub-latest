@@ -13,7 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as CheckerRouteImport } from './routes/checker'
 import { Route as FormBuilderRouteImport } from './routes/form-builder'
+import { Route as IntegrationsRouteImport } from './routes/integrations'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as MakerRouteImport } from './routes/maker'
+import { Route as MigrationRouteImport } from './routes/migration'
 import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SearchRouteImport } from './routes/search'
@@ -41,9 +44,24 @@ const FormBuilderRoute = FormBuilderRouteImport.update({
   path: '/form-builder',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IntegrationsRoute = IntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MakerRoute = MakerRouteImport.update({
   id: '/maker',
   path: '/maker',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MigrationRoute = MigrationRouteImport.update({
+  id: '/migration',
+  path: '/migration',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PoliciesRoute = PoliciesRouteImport.update({
@@ -82,7 +100,10 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuditRoute
   '/checker': typeof CheckerRoute
   '/form-builder': typeof FormBuilderRoute
+  '/integrations': typeof IntegrationsRoute
+  '/login': typeof LoginRoute
   '/maker': typeof MakerRoute
+  '/migration': typeof MigrationRoute
   '/policies': typeof PoliciesRoute
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
@@ -95,7 +116,10 @@ export interface FileRoutesByTo {
   '/audit': typeof AuditRoute
   '/checker': typeof CheckerRoute
   '/form-builder': typeof FormBuilderRoute
+  '/integrations': typeof IntegrationsRoute
+  '/login': typeof LoginRoute
   '/maker': typeof MakerRoute
+  '/migration': typeof MigrationRoute
   '/policies': typeof PoliciesRoute
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
@@ -109,7 +133,10 @@ export interface FileRoutesById {
   '/audit': typeof AuditRoute
   '/checker': typeof CheckerRoute
   '/form-builder': typeof FormBuilderRoute
+  '/integrations': typeof IntegrationsRoute
+  '/login': typeof LoginRoute
   '/maker': typeof MakerRoute
+  '/migration': typeof MigrationRoute
   '/policies': typeof PoliciesRoute
   '/reports': typeof ReportsRoute
   '/search': typeof SearchRoute
@@ -124,7 +151,10 @@ export interface FileRouteTypes {
     | '/audit'
     | '/checker'
     | '/form-builder'
+    | '/integrations'
+    | '/login'
     | '/maker'
+    | '/migration'
     | '/policies'
     | '/reports'
     | '/search'
@@ -137,7 +167,10 @@ export interface FileRouteTypes {
     | '/audit'
     | '/checker'
     | '/form-builder'
+    | '/integrations'
+    | '/login'
     | '/maker'
+    | '/migration'
     | '/policies'
     | '/reports'
     | '/search'
@@ -150,7 +183,10 @@ export interface FileRouteTypes {
     | '/audit'
     | '/checker'
     | '/form-builder'
+    | '/integrations'
+    | '/login'
     | '/maker'
+    | '/migration'
     | '/policies'
     | '/reports'
     | '/search'
@@ -164,7 +200,10 @@ export interface RootRouteChildren {
   AuditRoute: typeof AuditRoute
   CheckerRoute: typeof CheckerRoute
   FormBuilderRoute: typeof FormBuilderRoute
+  IntegrationsRoute: typeof IntegrationsRoute
+  LoginRoute: typeof LoginRoute
   MakerRoute: typeof MakerRoute
+  MigrationRoute: typeof MigrationRoute
   PoliciesRoute: typeof PoliciesRoute
   ReportsRoute: typeof ReportsRoute
   SearchRoute: typeof SearchRoute
@@ -203,11 +242,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FormBuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/integrations': {
+      id: '/integrations'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof IntegrationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/maker': {
       id: '/maker'
       path: '/maker'
       fullPath: '/maker'
       preLoaderRoute: typeof MakerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/migration': {
+      id: '/migration'
+      path: '/migration'
+      fullPath: '/migration'
+      preLoaderRoute: typeof MigrationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/policies': {
@@ -260,7 +320,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuditRoute: AuditRoute,
   CheckerRoute: CheckerRoute,
   FormBuilderRoute: FormBuilderRoute,
+  IntegrationsRoute: IntegrationsRoute,
+  LoginRoute: LoginRoute,
   MakerRoute: MakerRoute,
+  MigrationRoute: MigrationRoute,
   PoliciesRoute: PoliciesRoute,
   ReportsRoute: ReportsRoute,
   SearchRoute: SearchRoute,

@@ -27,6 +27,8 @@ type PersistedArchive = {
   documents: ArchiveDocument[];
   auditEvents: AuditEvent[];
   uploadQueue: UploadQueueItem[];
+  users: SystemUser[];
+  policies: PolicyConfig;
 };
 
 function readPersistedArchive(): PersistedArchive | null {
@@ -35,7 +37,13 @@ function readPersistedArchive(): PersistedArchive | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PersistedArchive;
-    if (!Array.isArray(parsed.documents) || !Array.isArray(parsed.auditEvents) || !Array.isArray(parsed.uploadQueue)) {
+    if (
+      !Array.isArray(parsed.documents) ||
+      !Array.isArray(parsed.auditEvents) ||
+      !Array.isArray(parsed.uploadQueue) ||
+      !Array.isArray(parsed.users) ||
+      !parsed.policies
+    ) {
       return null;
     }
     return parsed;
@@ -59,6 +67,7 @@ type ArchiveContextValue = {
   saveUploadDraft: (id: string, actor: { userId: string; roleLabel: string }) => boolean;
   resumeUploadDraft: (id: string, actor: { userId: string; roleLabel: string }) => boolean;
   removeUploadItem: (id: string) => void;
+  addUploadItems: (items: UploadQueueItem[]) => void;
   submitUploadQueueToMaker: (actor: { userId: string; roleLabel: string }) => number;
   submitToChecker: (
     docId: string,
@@ -103,6 +112,8 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       setDocuments(stored.documents);
       setAuditEvents(stored.auditEvents);
       setUploadQueue(stored.uploadQueue);
+      setUsers(stored.users);
+      setPolicies(stored.policies);
       const maxAudit = stored.auditEvents.reduce((max, e) => {
         const n = Number(e.id.replace(/\D/g, ""));
         return Number.isFinite(n) ? Math.max(max, n) : max;
@@ -120,12 +131,12 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      const payload: PersistedArchive = { documents, auditEvents, uploadQueue };
+      const payload: PersistedArchive = { documents, auditEvents, uploadQueue, users, policies };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       /* ignore quota / private mode */
     }
-  }, [hydrated, documents, auditEvents, uploadQueue]);
+  }, [hydrated, documents, auditEvents, uploadQueue, users, policies]);
 
   const addAudit = useCallback(
     (event: Omit<AuditEvent, "id" | "timestamp"> & { timestamp?: string }) => {
@@ -245,6 +256,10 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
 
   const removeUploadItem = useCallback((id: string) => {
     setUploadQueue((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const addUploadItems = useCallback((items: UploadQueueItem[]) => {
+    setUploadQueue((prev) => [...items, ...prev]);
   }, []);
 
   const submitUploadQueueToMaker = useCallback(
@@ -406,10 +421,7 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
     [addAudit],
   );
 
-  const getDocument = useCallback(
-    (id: string) => documents.find((d) => d.id === id),
-    [documents],
-  );
+  const getDocument = useCallback((id: string) => documents.find((d) => d.id === id), [documents]);
 
   const makerQueue = useMemo(
     () => documents.filter((d) => d.status === "ready_for_maker" || d.status === "rejected"),
@@ -421,10 +433,7 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
     [documents],
   );
 
-  const archivedDocs = useMemo(
-    () => documents.filter((d) => d.status === "archived"),
-    [documents],
-  );
+  const archivedDocs = useMemo(() => documents.filter((d) => d.status === "archived"), [documents]);
 
   const value = useMemo(
     () => ({
@@ -442,6 +451,7 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       saveUploadDraft,
       resumeUploadDraft,
       removeUploadItem,
+      addUploadItems,
       submitUploadQueueToMaker,
       submitToChecker,
       approveDocument,
@@ -466,6 +476,7 @@ export function ArchiveProvider({ children }: { children: ReactNode }) {
       saveUploadDraft,
       resumeUploadDraft,
       removeUploadItem,
+      addUploadItems,
       submitUploadQueueToMaker,
       submitToChecker,
       approveDocument,

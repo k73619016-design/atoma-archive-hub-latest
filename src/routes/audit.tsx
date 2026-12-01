@@ -38,10 +38,16 @@ function Audit() {
   const { auditEvents } = useArchive();
   const [tab, setTab] = useState<TabId>("all");
   const [q, setQ] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   const filtered = useMemo(() => {
     const tabDef = TABS.find((t) => t.id === tab);
     let rows = auditEvents;
+    if (roleFilter !== "all")
+      rows = rows.filter((e) => e.userLabel.toLowerCase().includes(roleFilter));
+    if (categoryFilter !== "all") rows = rows.filter((e) => e.category === categoryFilter);
     if (tabDef?.categories) {
       rows = rows.filter((e) => tabDef.categories!.includes(e.category));
     }
@@ -55,7 +61,7 @@ function Audit() {
         e.ip.toLowerCase().includes(needle) ||
         e.category.toLowerCase().includes(needle),
     );
-  }, [auditEvents, tab, q]);
+  }, [auditEvents, tab, q, roleFilter, categoryFilter]);
 
   return (
     <AppLayout
@@ -93,21 +99,94 @@ function Audit() {
           </div>
           <div className="flex shrink-0 flex-wrap gap-3">
             <button
-              onClick={() => toast.success("Audit CSV export started (demo)")}
+              onClick={() => {
+                const header = ["Timestamp", "User", "Category", "Target MSISDN", "Details", "IP"];
+                const rows = filtered.map((e) => [
+                  e.timestamp,
+                  e.userLabel,
+                  e.category,
+                  e.targetMsisdn,
+                  e.details,
+                  e.ip,
+                ]);
+                const csv = [header, ...rows]
+                  .map((row) =>
+                    row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
+                  )
+                  .join("\n");
+                const url = URL.createObjectURL(
+                  new Blob([csv], { type: "text/csv;charset=utf-8" }),
+                );
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = "atoma-audit-trail.csv";
+                anchor.click();
+                URL.revokeObjectURL(url);
+                toast.success("Audit CSV downloaded");
+              }}
               className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
             >
               <Download className="h-4 w-4" /> Export CSV
             </button>
-            <button className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent">
+            <button
+              onClick={() => setAdvancedOpen((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
+            >
               <Filter className="h-4 w-4" /> Advanced Filter
             </button>
           </div>
         </div>
       </Card>
+      {advancedOpen && (
+        <Card className="mb-6 p-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value)}
+              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            >
+              <option value="all">All roles</option>
+              <option value="admin">Admin</option>
+              <option value="maker">Maker</option>
+              <option value="checker">Checker</option>
+              <option value="retrieval">Retrieval</option>
+              <option value="system">System</option>
+            </select>
+            <select
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            >
+              <option value="all">All categories</option>
+              {[
+                "Authentication",
+                "Document Edit",
+                "Workflow",
+                "Ingestion",
+                "Retrieval",
+                "Configuration",
+                "Access",
+                "Export",
+                "Version",
+              ].map((category) => (
+                <option key={category}>{category}</option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label="Date range start"
+              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            />
+          </div>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="border-b border-border px-5 py-4">
-          <h2 className="truncate text-sm font-semibold">System Event Log</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="truncate text-sm font-semibold">System Event Log</h2>
+            <StatusBadge tone="success">NTP Synchronized Server Time (UTC)</StatusBadge>
+          </div>
           <p className="truncate text-xs text-muted-foreground">
             All timestamps centralized in UTC · {filtered.length} events in view
           </p>

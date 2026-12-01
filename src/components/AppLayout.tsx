@@ -1,16 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import {
-  Menu,
-  CircleX,
-  Bell,
-  Sun,
-  Moon,
-  Plus,
-  ChevronDown,
-  Check,
-  Search,
-} from "lucide-react";
+import { Menu, CircleX, Bell, Sun, Moon, Plus, ChevronDown, Check, Search } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import { useRole } from "@/hooks/use-role";
 import { PERSONAS, ROLE_IDS, isPathAllowed, type RoleId } from "@/lib/roles";
@@ -25,6 +15,7 @@ import {
 
 export function AppLayout({
   title,
+  subtitle,
   children,
 }: {
   title: string;
@@ -141,6 +132,7 @@ export function AppLayout({
               <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
                 {title}
               </h1>
+              {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
             </div>
           </div>
           {showGlobalSearch && (
@@ -164,12 +156,38 @@ export function AppLayout({
               <Sun className="hidden h-4 w-4 dark:block" />
               <Moon className="h-4 w-4 dark:hidden" />
             </button>
-            <button
-              className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-subtle hover:text-brand dark:hover:text-cyan-accent sm:block"
-              aria-label="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-subtle hover:text-brand dark:hover:text-cyan-accent sm:block"
+                  aria-label="Notifications"
+                >
+                  <Bell className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-80">
+                <DropdownMenuLabel>System alerts</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="flex flex-col items-start gap-1">
+                  <span className="text-sm font-medium">Image quality warning</span>
+                  <span className="text-xs text-muted-foreground">
+                    2 rejected captures require rescanning
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem className="flex flex-col items-start gap-1">
+                  <span className="text-sm font-medium">API ingestion failed</span>
+                  <span className="text-xs text-muted-foreground">
+                    TXN-90341825 timed out; retry available
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem className="flex flex-col items-start gap-1">
+                  <span className="text-sm font-medium">Password expiry alert</span>
+                  <span className="text-xs text-muted-foreground">
+                    3 accounts expire within 30 days
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -207,10 +225,19 @@ export function AppLayout({
                         <p className="truncate text-sm font-medium">{p.name}</p>
                         <p className="truncate text-[11px] text-muted-foreground">{p.roleLabel}</p>
                       </div>
-                      {role === id && <Check className="h-4 w-4 shrink-0 text-brand dark:text-cyan-accent" />}
+                      {role === id && (
+                        <Check className="h-4 w-4 shrink-0 text-brand dark:text-cyan-accent" />
+                      )}
                     </DropdownMenuItem>
                   );
                 })}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => void navigate({ to: "/login" })}
+                  className="cursor-pointer"
+                >
+                  Demo Login / OTP Flow
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

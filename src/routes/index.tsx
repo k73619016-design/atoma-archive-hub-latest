@@ -37,13 +37,48 @@ export const Route = createFileRoute("/")({
 });
 
 const INGEST_ROWS = [
-  { id: "TXN-90341827", src: "SIM Reg Platform", status: "Successful", ts: "2026-08-13 15:22:41 UTC" },
-  { id: "TXN-90341826", src: "Corporate KYC Portal", status: "Pending Queue", ts: "2026-08-13 15:21:03 UTC" },
-  { id: "TXN-90341825", src: "Retail POS Gateway", status: "Failed - Retry", ts: "2026-08-13 15:19:57 UTC" },
-  { id: "TXN-90341824", src: "SIM Reg Platform", status: "Successful", ts: "2026-08-13 15:18:12 UTC" },
-  { id: "TXN-90341823", src: "Agent Mobile App", status: "Successful", ts: "2026-08-13 15:16:44 UTC" },
-  { id: "TXN-90341822", src: "Corporate KYC Portal", status: "Pending Queue", ts: "2026-08-13 15:14:09 UTC" },
-  { id: "TXN-90341821", src: "Retail POS Gateway", status: "Failed - Retry", ts: "2026-08-13 15:11:38 UTC" },
+  {
+    id: "TXN-90341827",
+    src: "SIM Reg Platform",
+    status: "Successful",
+    ts: "2026-08-13 15:22:41 UTC",
+  },
+  {
+    id: "TXN-90341826",
+    src: "Corporate KYC Portal",
+    status: "Pending Queue",
+    ts: "2026-08-13 15:21:03 UTC",
+  },
+  {
+    id: "TXN-90341825",
+    src: "Retail POS Gateway",
+    status: "Failed - Retry",
+    ts: "2026-08-13 15:19:57 UTC",
+  },
+  {
+    id: "TXN-90341824",
+    src: "SIM Reg Platform",
+    status: "Successful",
+    ts: "2026-08-13 15:18:12 UTC",
+  },
+  {
+    id: "TXN-90341823",
+    src: "Agent Mobile App",
+    status: "Successful",
+    ts: "2026-08-13 15:16:44 UTC",
+  },
+  {
+    id: "TXN-90341822",
+    src: "Corporate KYC Portal",
+    status: "Pending Queue",
+    ts: "2026-08-13 15:14:09 UTC",
+  },
+  {
+    id: "TXN-90341821",
+    src: "Retail POS Gateway",
+    status: "Failed - Retry",
+    ts: "2026-08-13 15:11:38 UTC",
+  },
 ];
 
 function tone(status: string) {
@@ -63,13 +98,7 @@ function Home() {
 }
 
 function AdminHome() {
-  const { makerQueue, archivedDocs, uploadQueue } = useArchive();
-
-  const draftCount = uploadQueue.filter((q) => q.status === "draft").length;
-  const readyCount = uploadQueue.filter((q) => q.status === "passed").length;
-  const awaitingChecks = uploadQueue.filter(
-    (q) => q.status === "uploading" || q.status === "ready",
-  ).length;
+  const { makerQueue, archivedDocs } = useArchive();
 
   const metrics = [
     {
@@ -97,16 +126,20 @@ function AdminHome() {
 
   const health = [
     {
-      label: "Draft uploads",
-      value: `${draftCount} saved · resume to continue`,
+      label: "Encrypted backups",
+      value: "DB · Docs · Config · Keys · Audit · Files",
       icon: Server,
     },
     {
-      label: "Awaiting checks",
-      value: `${awaitingChecks} uploading · ${readyCount} ready for Maker`,
+      label: "RPO / RTO",
+      value: "Actual 8 min / 2.5 hr · Targets ≤15 min / ≤4 hr",
       icon: DatabaseBackup,
     },
-    { label: "System health", value: "All services operational", icon: Activity },
+    {
+      label: "Geo-redundancy",
+      value: "Primary + DR cluster synced · failover tested",
+      icon: Activity,
+    },
   ];
 
   return (
@@ -145,7 +178,10 @@ function OperatorHome() {
   const drafts = uploadQueue.filter((q) => q.status === "draft").length;
 
   return (
-    <AppLayout title="Operator workspace" subtitle="Scan, quality-check, and submit batches to Maker">
+    <AppLayout
+      title="Operator workspace"
+      subtitle="Scan, quality-check, and submit batches to Maker"
+    >
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard
           label="Draft uploads"

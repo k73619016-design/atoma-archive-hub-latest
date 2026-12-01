@@ -4,7 +4,7 @@ import { AppLayout, Card, RoleGate, StatusBadge } from "@/components/AppLayout";
 import { Search, SlidersHorizontal, Download, Eye, Printer } from "lucide-react";
 import { useArchive } from "@/hooks/use-archive";
 import { useRole } from "@/hooks/use-role";
-import { hasPermission } from "@/lib/roles";
+import { hasActivePermission } from "@/lib/roles";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/search")({
@@ -30,26 +30,64 @@ export const Route = createFileRoute("/search")({
 });
 
 function SearchPage() {
-  const { archivedDocs, documents, logAccess } = useArchive();
+  const { archivedDocs, documents, users, logAccess } = useArchive();
   const { role, persona } = useRole();
   const { q: initialQuery } = Route.useSearch();
   const [query, setQuery] = useState(initialQuery ?? "");
   const [showFilters, setShowFilters] = useState(false);
   const [field, setField] = useState<"all" | "msisdn" | "name" | "iccid" | "nid" | "kyc">("all");
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkMsisdns, setBulkMsisdns] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [lifecycleFilter, setLifecycleFilter] = useState<"All" | "Active" | "Archived" | "Expired">(
+    "All",
+  );
+  const [providerFilter, setProviderFilter] = useState<"All" | "ATOMA" | "Non-ATOMA">("All");
+  const [ocrSearch, setOcrSearch] = useState(false);
 
   useEffect(() => {
     if (initialQuery) setQuery(initialQuery);
   }, [initialQuery]);
 
-  const canPrint = hasPermission(role, "print");
-  const canExport = hasPermission(role, "export");
+  const canPrint = hasActivePermission(users, persona.userId, role, "print");
+  const canExport = hasActivePermission(users, persona.userId, role, "export");
 
-  const source = role === "retrieval" || role === "auditor" ? archivedDocs : documents.filter((d) => d.status === "archived" || d.status === "ready_for_checker");
+  const source =
+    role === "retrieval" || role === "auditor"
+      ? archivedDocs
+      : documents.filter((d) => d.status === "archived" || d.status === "ready_for_checker");
 
   const results = useMemo(() => {
+    const bulkNumbers = bulkMsisdns
+      .split(/[\s,\n]+/)
+      .map((value) => value.replace(/\s/g, ""))
+      .filter(Boolean);
+    let filteredSource = source;
+    if (bulkMode && bulkNumbers.length) {
+      filteredSource = filteredSource.filter((d) =>
+        bulkNumbers.includes(d.msisdn.replace(/\s/g, "")),
+      );
+    }
+    if (providerFilter !== "All") {
+      filteredSource = filteredSource.filter((d) => {
+        const provider =
+          d.msisdn.replace(/\s/g, "").startsWith("070") ||
+          d.msisdn.replace(/\s/g, "").startsWith("079")
+            ? "ATOMA"
+            : "Non-ATOMA";
+        return provider === providerFilter;
+      });
+    }
+    if (lifecycleFilter !== "All") {
+      filteredSource = filteredSource.filter((d) => {
+        const lifecycle =
+          d.status === "archived" ? "Archived" : d.status === "rejected" ? "Expired" : "Active";
+        return lifecycle === lifecycleFilter;
+      });
+    }
     const q = query.trim().toLowerCase().replace(/\s/g, "");
-    if (!q) return source;
-    return source.filter((d) => {
+    if (!q) return filteredSource;
+    return filteredSource.filter((d) => {
       const msisdn = d.msisdn.toLowerCase().replace(/\s/g, "");
       const name = d.customerName.toLowerCase();
       const iccid = d.iccid.toLowerCase();
@@ -68,10 +106,13 @@ function SearchPage() {
         kyc.includes(q)
       );
     });
-  }, [query, field, source]);
+  }, [query, field, source, bulkMode, bulkMsisdns, providerFilter, lifecycleFilter]);
 
   return (
-    <AppLayout title="Search & Retrieval" subtitle={`${archivedDocs.length} archived documents indexed`}>
+    <AppLayout
+      title="Search & Retrieval"
+      subtitle={`${archivedDocs.length} archived documents indexed`}
+    >
       <Card className="p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1">
@@ -94,13 +135,40 @@ function SearchPage() {
               onClick={() => {
                 if (!canExport) {
                   toast.error("Restricted action blocked: Export");
-                  logAccess("Export attempt blocked — insufficient permission", "—", {
-                    userId: persona.userId,
-                    roleLabel: "Retrieval",
-                  }, "Export");
+                  logAccess(
+                    "Export attempt blocked — insufficient permission",
+                    "—",
+                    {
+                      userId: persona.userId,
+                      roleLabel: "Retrieval",
+                    },
+                    "Export",
+                  );
                   return;
                 }
-                toast.success("Export started (demo CSV/PDF)");
+                const exportRows = selected.length
+                  ? results.filter((doc) => selected.includes(doc.id))
+                  : results;
+                const csv = [
+                  "MSISDN,Customer,Document Type,Status",
+                  ...exportRows.map(
+                    (doc) =>
+                      `"${doc.msisdn}","${doc.customerName}","${doc.docType}","${doc.status}"`,
+                  ),
+                ].join("\n");
+                const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = "atoma-bulk-search.csv";
+                anchor.click();
+                URL.revokeObjectURL(url);
+                logAccess(
+                  `Bulk export performed (${exportRows.length} records)`,
+                  "—",
+                  { userId: persona.userId, roleLabel: persona.roleLabel },
+                  "Export",
+                );
+                toast.success(`Exported ${exportRows.length} record(s)`);
               }}
               className={`inline-flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-colors ${
                 canExport
@@ -113,7 +181,7 @@ function SearchPage() {
           </div>
         </div>
         {showFilters && (
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {(
               [
                 ["all", "All fields"],
@@ -136,15 +204,80 @@ function SearchPage() {
                 {label}
               </button>
             ))}
+            <select
+              value={providerFilter}
+              onChange={(event) => setProviderFilter(event.target.value as typeof providerFilter)}
+              className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs"
+            >
+              <option>All</option>
+              <option>ATOMA</option>
+              <option>Non-ATOMA</option>
+            </select>
+            <select
+              value={lifecycleFilter}
+              onChange={(event) => setLifecycleFilter(event.target.value as typeof lifecycleFilter)}
+              className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs"
+            >
+              <option>All</option>
+              <option>Active</option>
+              <option>Archived</option>
+              <option>Expired</option>
+            </select>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={ocrSearch}
+                onChange={(event) => setOcrSearch(event.target.checked)}
+                className="h-4 w-4 accent-[var(--brand)]"
+              />{" "}
+              OCR full-text search
+            </label>
+            <button
+              onClick={() => setBulkMode((value) => !value)}
+              className="rounded-md border border-border px-3 py-1.5 text-xs"
+            >
+              Bulk MSISDN mode
+            </button>
           </div>
         )}
       </Card>
+
+      {bulkMode && (
+        <Card className="mt-4 p-4">
+          <label
+            className="mb-2 block text-xs font-medium text-muted-foreground"
+            htmlFor="bulk-msisdns"
+          >
+            Bulk MSISDN list
+          </label>
+          <textarea
+            id="bulk-msisdns"
+            value={bulkMsisdns}
+            onChange={(event) => setBulkMsisdns(event.target.value)}
+            rows={3}
+            placeholder={"0790114552\n0788220341"}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+          />
+        </Card>
+      )}
 
       <Card className="mt-6 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="px-3 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all"
+                    checked={
+                      results.length > 0 && results.every((doc) => selected.includes(doc.id))
+                    }
+                    onChange={(event) =>
+                      setSelected(event.target.checked ? results.map((doc) => doc.id) : [])
+                    }
+                  />
+                </th>
                 <th className="px-5 py-3 font-medium">MSISDN</th>
                 <th className="px-5 py-3 font-medium">Customer Name</th>
                 <th className="px-5 py-3 font-medium">Document Type</th>
@@ -156,7 +289,7 @@ function SearchPage() {
             <tbody>
               {results.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
                     No matching archived documents. Approve a KYC as Checker to populate results.
                   </td>
                 </tr>
@@ -166,6 +299,19 @@ function SearchPage() {
                   key={doc.id}
                   className={`border-b border-border/70 last:border-0 ${i % 2 === 1 ? "bg-subtle/70" : ""}`}
                 >
+                  <td className="px-3 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(doc.id)}
+                      onChange={(event) =>
+                        setSelected((current) =>
+                          event.target.checked
+                            ? [...current, doc.id]
+                            : current.filter((id) => id !== doc.id),
+                        )
+                      }
+                    />
+                  </td>
                   <td className="px-5 py-3 font-mono text-xs">{doc.msisdn || "—"}</td>
                   <td className="px-5 py-3 font-medium">{doc.customerName || "—"}</td>
                   <td className="px-5 py-3 text-muted-foreground">{doc.docType}</td>
@@ -178,6 +324,26 @@ function SearchPage() {
                     <StatusBadge tone={doc.status === "archived" ? "success" : "neutral"}>
                       {doc.status}
                     </StatusBadge>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px]">
+                        {doc.msisdn.replace(/\s/g, "").startsWith("070") ||
+                        doc.msisdn.replace(/\s/g, "").startsWith("079")
+                          ? "ATOMA"
+                          : "Non-ATOMA"}
+                      </span>
+                      <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px]">
+                        {doc.status === "archived"
+                          ? "Archived"
+                          : doc.status === "rejected"
+                            ? "Expired"
+                            : "Active"}
+                      </span>
+                      {ocrSearch && (
+                        <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] text-brand">
+                          OCR match: “{doc.customerName}”
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-1">
@@ -191,7 +357,6 @@ function SearchPage() {
                       </Link>
                       <button
                         aria-label="Print document"
-                        disabled={!canPrint}
                         onClick={() => {
                           if (!canPrint) {
                             toast.error("Restricted action blocked: Print");

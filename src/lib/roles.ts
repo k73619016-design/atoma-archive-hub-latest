@@ -11,23 +11,13 @@ import {
   ClipboardList,
   FileCheck2,
   FileBarChart,
+  Network,
+  DatabaseBackup,
 } from "lucide-react";
 
-export type RoleId =
-  | "admin"
-  | "operator"
-  | "maker"
-  | "checker"
-  | "retrieval"
-  | "auditor";
+export type RoleId = "admin" | "operator" | "maker" | "checker" | "retrieval" | "auditor";
 
-export type Permission =
-  | "view"
-  | "edit"
-  | "print"
-  | "export"
-  | "email"
-  | "unwatermarked";
+export type Permission = "view" | "edit" | "print" | "export" | "email" | "unwatermarked";
 
 export type NavItem = {
   to: string;
@@ -47,14 +37,7 @@ export type Persona = {
   showUploadBatch: boolean;
 };
 
-export const ROLE_IDS: RoleId[] = [
-  "admin",
-  "operator",
-  "maker",
-  "checker",
-  "retrieval",
-  "auditor",
-];
+export const ROLE_IDS: RoleId[] = ["admin", "operator", "maker", "checker", "retrieval", "auditor"];
 
 export const PERSONAS: Record<RoleId, Persona> = {
   admin: {
@@ -71,6 +54,8 @@ export const PERSONAS: Record<RoleId, Persona> = {
       { to: "/users", label: "Users & Access", icon: Users },
       { to: "/form-builder", label: "Form Builder", icon: SlidersHorizontal },
       { to: "/policies", label: "Policies", icon: Shield },
+      { to: "/integrations", label: "Integrations", icon: Network },
+      { to: "/migration", label: "Migration", icon: DatabaseBackup },
       { to: "/audit", label: "Audit", icon: ScrollText },
     ],
   },
@@ -145,6 +130,7 @@ export function allowedPaths(role: RoleId): string[] {
   const persona = PERSONAS[role];
   const paths = new Set<string>([persona.home, "/"]);
   for (const item of persona.nav) paths.add(item.to);
+  paths.add("/login");
   // Viewer is shared for maker/checker/retrieval document open
   if (role === "maker" || role === "checker" || role === "retrieval") {
     paths.add("/viewer");
@@ -163,6 +149,18 @@ export function isPathAllowed(role: RoleId, pathname: string): boolean {
 
 export function hasPermission(role: RoleId, permission: Permission): boolean {
   return PERSONAS[role].permissions.includes(permission);
+}
+
+export function hasActivePermission(
+  users: Array<{ id: string; permissions: Permission[] }>,
+  userId: string,
+  fallbackRole: RoleId,
+  permission: Permission,
+): boolean {
+  const activeUser = users.find((user) => user.id === userId);
+  return activeUser
+    ? activeUser.permissions.includes(permission)
+    : PERSONAS[fallbackRole].permissions.includes(permission);
 }
 
 export function defaultPermissionsForRole(role: RoleId): Permission[] {

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { AppLayout, Card, StatusBadge, RoleGate } from "@/components/AppLayout";
 import {
   CloudUpload,
@@ -47,8 +48,16 @@ function UploadPage() {
     saveUploadDraft,
     resumeUploadDraft,
     submitUploadQueueToMaker,
+    removeUploadItem,
+    addUploadItems,
+    addAudit,
   } = useArchive();
   const { persona } = useRole();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [captureSource, setCaptureSource] = useState<
+    "File Upload" | "TWAIN/ISIS Scanner" | "Approved Mobile Capture Device"
+  >("File Upload");
+  const [previewItem, setPreviewItem] = useState<UploadQueueItem | null>(null);
 
   const passedCount = uploadQueue.filter((q) => q.status === "passed").length;
   const rejectedCount = uploadQueue.filter((q) => q.status === "rejected").length;
@@ -100,6 +109,35 @@ function UploadPage() {
     else toast.error("Could not resume this draft");
   }
 
+  function handleBrowseFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const items: UploadQueueItem[] = Array.from(files).map((file, index) => {
+      const kind = file.type === "application/pdf" ? "pdf" : "image";
+      const nextId = `UQ-${Date.now()}-${index}`;
+      addAudit({
+        userLabel: `${persona.userId} / Operator`,
+        category: "Ingestion",
+        targetMsisdn: "—",
+        details: `Malware scan completed and clear for ${file.name} (${captureSource})`,
+        ip: "10.44.12.40",
+      });
+      return {
+        id: nextId,
+        fileName: file.name,
+        kind,
+        sizeLabel: `${Math.max(0.1, file.size / 1024 / 1024).toFixed(1)} MB`,
+        pages: kind === "pdf" ? 1 : 1,
+        qualityScore: 94,
+        malwarePassed: true,
+        status: "passed",
+        captureSource,
+        statusMessage: "Malware scan & quality checks passed",
+      };
+    });
+    addUploadItems(items);
+    toast.success(`Added ${items.length} file(s) to the queue`);
+  }
+
   const attention = attentionMessage();
 
   return (
@@ -117,10 +155,32 @@ function UploadPage() {
               <h2 className="mt-4 text-lg font-semibold">Drag & drop documents here</h2>
               <p className="mt-2 text-sm text-muted-foreground">
                 Add scanned KYC files to the batch queue. Each file is checked for malware and image
-                quality before processing. Incomplete uploads can be saved as draft and resumed later.
+                quality before processing. Incomplete uploads can be saved as draft and resumed
+                later.
               </p>
+              <select
+                value={captureSource}
+                onChange={(event) => setCaptureSource(event.target.value as typeof captureSource)}
+                className="mt-5 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                aria-label="Capture source"
+              >
+                <option>File Upload</option>
+                <option>TWAIN/ISIS Scanner</option>
+                <option>Approved Mobile Capture Device</option>
+              </select>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="hidden"
+                onChange={(event) => {
+                  handleBrowseFiles(event.target.files);
+                  event.currentTarget.value = "";
+                }}
+              />
               <button
-                onClick={() => toast.message("Demo: file picker is simulated")}
+                onClick={() => fileInputRef.current?.click()}
                 className="mt-5 rounded-md bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-colors hover:bg-cyan-accent hover:text-foreground"
               >
                 Browse files
@@ -147,7 +207,9 @@ function UploadPage() {
             {uploadQueue.length === 0 && (
               <li className="px-5 py-10 text-center text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">No files in queue</p>
-                <p className="mt-1">Browse files to start a batch, or resume a saved draft after upload.</p>
+                <p className="mt-1">
+                  Browse files to start a batch, or resume a saved draft after upload.
+                </p>
               </li>
             )}
             {uploadQueue.map((item) => (
@@ -187,7 +249,11 @@ function UploadPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{item.fileName}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {item.kind === "pdf" ? "PDF" : item.kind === "image" ? "Image" : "Pending type"}
+                      {item.kind === "pdf"
+                        ? "PDF"
+                        : item.kind === "image"
+                          ? "Image"
+                          : "Pending type"}
                       {item.pages ? ` · ${item.pages} pages` : ""}
                       {` · ${item.sizeLabel}`}
                       {item.qualityScore != null ? ` · Quality ${item.qualityScore}/100` : ""}
@@ -225,6 +291,12 @@ function UploadPage() {
                     )}
                   </div>
                 </div>
+                <button
+                  onClick={() => setPreviewItem(item)}
+                  className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:border-brand hover:text-brand"
+                >
+                  Preview
+                </button>
 
                 {item.status === "passed" && (
                   <StatusBadge tone="success">
@@ -234,7 +306,8 @@ function UploadPage() {
                 {item.status === "rejected" && (
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge tone="danger">
-                      <XCircle className="h-3.5 w-3.5" /> High glare &amp; blur — rescan required
+                      <XCircle className="h-3.5 w-3.5" />{" "}
+                      {item.rejectionReason ?? "High glare & blur — rescan required"}
                     </StatusBadge>
                     <button
                       onClick={() => {
@@ -285,7 +358,10 @@ function UploadPage() {
 
           <div className="grid grid-cols-2 gap-3 border-t border-border bg-subtle/35 px-5 py-4">
             <button
-              onClick={() => toast.message("Demo: queue clear is simulated")}
+              onClick={() => {
+                uploadQueue.forEach((item) => removeUploadItem(item.id));
+                toast.success("Upload queue cleared");
+              }}
               className="rounded-md border border-border px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:border-brand hover:text-brand dark:hover:border-cyan-accent dark:hover:text-cyan-accent"
             >
               Clear Queue
@@ -299,6 +375,51 @@ function UploadPage() {
           </div>
         </Card>
       </div>
+      {previewItem && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <Card className="w-full max-w-lg p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold">Document preview</h2>
+                <p className="mt-1 text-xs text-muted-foreground">{previewItem.fileName}</p>
+              </div>
+              <button
+                onClick={() => setPreviewItem(null)}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label="Close preview"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-4 rounded-md border border-border bg-canvas p-6 text-center">
+              {previewItem.kind === "pdf" ? (
+                <FileText className="mx-auto h-16 w-16 text-brand" />
+              ) : (
+                <ImageIcon className="mx-auto h-16 w-16 text-brand" />
+              )}
+              <p className="mt-3 text-xs text-muted-foreground">
+                {previewItem.captureSource ?? captureSource} · {previewItem.sizeLabel}
+              </p>
+            </div>
+            {previewItem.qualityBreakdown && (
+              <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                {Object.entries(previewItem.qualityBreakdown).map(([key, value]) => (
+                  <div key={key} className="rounded-md border border-border p-2">
+                    <span className="block text-muted-foreground capitalize">
+                      {key.replace(/([A-Z])/g, " $1")}
+                    </span>
+                    <span className="font-medium">{value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
     </AppLayout>
   );
 }

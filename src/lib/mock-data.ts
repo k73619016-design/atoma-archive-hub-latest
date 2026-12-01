@@ -30,6 +30,9 @@ export type ArchiveDocument = {
   checkerComments: string;
   version: string;
   ocrConfidence: number;
+  captureSource?: "File Upload" | "TWAIN/ISIS Scanner" | "Approved Mobile Capture Device";
+  ocrEngineVersion?: string;
+  extractionTimestamp?: string;
 };
 
 export type SystemUser = {
@@ -75,6 +78,16 @@ export type UploadQueueItem = {
   draftSavedAt?: string;
   lastActionLabel?: string;
   statusMessage?: string;
+  captureSource?: "File Upload" | "TWAIN/ISIS Scanner" | "Approved Mobile Capture Device";
+  rejectionReason?: string;
+  qualityBreakdown?: {
+    blur: string;
+    glare: string;
+    boundary: string;
+    missingEdges: string;
+    orientation: string;
+    background: string;
+  };
 };
 
 export type PolicyConfig = {
@@ -83,6 +96,10 @@ export type PolicyConfig = {
   showUser: boolean;
   showRole: boolean;
   showIp: boolean;
+  otpEnabled: boolean;
+  passwordExpiryDays: number;
+  lockoutThreshold: number;
+  idleTimeoutMinutes: number;
 };
 
 export const SEED_DOCUMENTS: ArchiveDocument[] = [
@@ -202,7 +219,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-30021",
     name: "N. Karimi",
-    email: "n.karimi@atoma.af",
+    email: "n.karimi@atoma.com.af",
     role: "admin",
     permissions: ["view", "edit", "print", "export", "email", "unwatermarked"],
     active: true,
@@ -210,7 +227,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-10110",
     name: "S. Haidari",
-    email: "s.haidari@atoma.af",
+    email: "s.haidari@atoma.com.af",
     role: "operator",
     permissions: ["view", "edit"],
     active: true,
@@ -218,7 +235,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-10482",
     name: "A. Rahimi",
-    email: "a.rahimi@atoma.af",
+    email: "a.rahimi@atoma.com.af",
     role: "maker",
     permissions: ["view", "edit"],
     active: true,
@@ -226,7 +243,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-20117",
     name: "M. Yusufzai",
-    email: "m.yusufzai@atoma.af",
+    email: "m.yusufzai@atoma.com.af",
     role: "checker",
     permissions: ["view", "edit", "print"],
     active: true,
@@ -234,7 +251,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-40105",
     name: "L. Noori",
-    email: "l.noori@atoma.af",
+    email: "l.noori@atoma.com.af",
     role: "retrieval",
     permissions: ["view"],
     active: true,
@@ -242,7 +259,7 @@ export const SEED_USERS: SystemUser[] = [
   {
     id: "U-50033",
     name: "F. Qaderi",
-    email: "f.qaderi@atoma.af",
+    email: "f.qaderi@atoma.com.af",
     role: "auditor",
     permissions: ["view", "export", "print"],
     active: true,
@@ -371,6 +388,34 @@ export const SEED_UPLOAD_QUEUE: UploadQueueItem[] = [
     qualityScore: 34,
     malwarePassed: true,
     status: "rejected",
+    rejectionReason: "Image quality: blur and missing edges",
+    qualityBreakdown: {
+      blur: "Poor - rescan",
+      glare: "Clear",
+      boundary: "Detected",
+      missingEdges: "Top-right edge missing",
+      orientation: "Rotated by 1.8°",
+      background: "Normalized",
+    },
+  },
+  {
+    id: "UQ-4",
+    fileName: "office_desk_photo.jpg",
+    kind: "image",
+    sizeLabel: "1.6 MB",
+    pages: 1,
+    qualityScore: 18,
+    malwarePassed: true,
+    status: "rejected",
+    rejectionReason: "Rejected by AI: Non-document detected (desk/wall photo)",
+    qualityBreakdown: {
+      blur: "Poor",
+      glare: "Moderate",
+      boundary: "No document boundary",
+      missingEdges: "Not applicable",
+      orientation: "No valid document",
+      background: "Desk/wall",
+    },
   },
   {
     id: "UQ-3",
@@ -390,6 +435,10 @@ export const SEED_POLICIES: PolicyConfig = {
   showUser: true,
   showRole: true,
   showIp: true,
+  otpEnabled: true,
+  passwordExpiryDays: 90,
+  lockoutThreshold: 3,
+  idleTimeoutMinutes: 15,
 };
 
 export function nowUtcLabel(): string {

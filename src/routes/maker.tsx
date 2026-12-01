@@ -29,10 +29,7 @@ function MakerQueue() {
   const { makerQueue } = useArchive();
 
   return (
-    <AppLayout
-      title="Maker Queue"
-      subtitle="Documents awaiting OCR review and KYC metadata entry"
-    >
+    <AppLayout title="Maker Queue" subtitle="Documents awaiting OCR review and KYC metadata entry">
       <Card className="overflow-hidden">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border px-5 py-4">
           <div className="min-w-0">

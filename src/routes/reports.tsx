@@ -12,7 +12,8 @@ export const Route = createFileRoute("/reports")({
       { title: "Compliance Reports | ATOMA" },
       {
         name: "description",
-        content: "Generate audit and compliance reports for Maker/Checker activity and access history.",
+        content:
+          "Generate audit and compliance reports for Maker/Checker activity and access history.",
       },
     ],
   }),
@@ -57,11 +58,15 @@ function ReportsPage() {
           <p className="mt-2 text-3xl font-semibold">{workflowCount}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Print / export events</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            Print / export events
+          </p>
           <p className="mt-2 text-3xl font-semibold">{exportCount}</p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Access / retrieval</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">
+            Access / retrieval
+          </p>
           <p className="mt-2 text-3xl font-semibold">{accessCount}</p>
         </Card>
       </div>
